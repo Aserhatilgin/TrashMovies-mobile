@@ -12,8 +12,10 @@ the published package. Interface labels use the translation dictionary.
 One attempt is saved in AsyncStorage under `@trashmovies/daily-game/v2/<encoded user ID>/<Istanbul date>/<encoded package ID>`.
 The old `v1` mock records are separate from published game attempts.
 The first Start click captures the absolute 60-second deadline before storage
-I/O. Focus, foreground, tab changes and cold starts only read/reconcile it.
-Records from previous days/accounts are retained in their own keys.
+I/O. Each account also has a local snapshot of its last played package. The
+active round restores from those records, even when the package request is
+pending or unavailable. It keeps its original package and deadline across
+Istanbul midnight. The Game tab offers the new day after that round ends.
 
 The repository serializes read/modify/write per key and publishes only saved
 data. Expected-question checks and a 350 ms answer lock prevent duplicate taps
@@ -21,8 +23,9 @@ from consuming the next question. Acceptance rechecks the clock after storage
 reads; no answer is accepted at or beyond the deadline. Completion is immutable,
 including all-blank results. Unreadable data is reported as an error rather than
 silently starting over. Redux clears visible state on session/account changes
-and rejects late responses. See [the publication instructions](../../../scripts/tmdb/README.md)
-for the server-side TMDB workflow.
+and rejects late responses. A pending request for an earlier day cannot block
+loading the new one. See [the publication instructions](../../../scripts/tmdb/README.md)
+for the server-side TMDB workflow and isolated publication checks.
 
 ## Prototype validation — 18 November 2026
 

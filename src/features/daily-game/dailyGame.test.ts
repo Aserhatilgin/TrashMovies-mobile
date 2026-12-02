@@ -3,7 +3,7 @@ import test from 'node:test';
 import { configureStore } from '@reduxjs/toolkit';
 import type { User } from '@supabase/supabase-js';
 import authReducer, { clearAuth, setAuth } from '../../store/authSlice.ts';
-import gameReducer, { runDailyGame, type DailyGameServices } from '../../store/dailyGameSlice.ts';
+import gameReducer, { dailyGameView, loadDailyGamePackage, runDailyGame, type DailyGameServices } from '../../store/dailyGameSlice.ts';
 import { currentLang as lang } from '../../constants/Translations.ts';
 import { istanbulDate } from '../../utils/istanbulDate.ts';
 import { DAILY_GAME, acceptAnswer, attemptStorageKey, finishExpiredAttempt, gameResult, parseAttempt, remainingSeconds, startAttempt } from './model.ts';
@@ -24,36 +24,46 @@ function fixture() {
   return { values, storage, repository, clock, advance: (ms: number) => { now += ms; }, writes: () => writes };
 }
 function user(id: string): User { return { id, aud: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: '' }; }
-function draculaPackage(day: string): DailyGameQuestionPackage {
+function packageForDay(day: string, tmdbId = 135812, film = 'Dracula 3D'): DailyGameQuestionPackage {
   const [director, actor, decade, language, runtime] = DAILY_GAME.questions;
   const copies = lang.dailyGame.questions;
   const copy = (id: keyof typeof copies) => ({ ...copies[id], options: [...copies[id].options] as [string, string, string] });
   return {
-    day, tmdbId: 135812,
-    game: { ...DAILY_GAME, id: dailyGamePackageId(day, 135812), questions: [director, actor, decade, language, runtime] },
-    copy: { film: 'Dracula 3D', questions: {
+    day, tmdbId,
+    game: { ...DAILY_GAME, id: dailyGamePackageId(day, tmdbId), questions: [director, actor, decade, language, runtime] },
+    copy: { film, questions: {
       director: copy('director'), actor: copy('actor'), decade: copy('decade'), language: copy('language'), runtime: copy('runtime'),
     } },
   };
 }
 
-function harness(f = fixture(), fetchDailyGamePackage: DailyGameServices['fetchDailyGamePackage'] = async (day) => draculaPackage(day)) {
+function harness(f = fixture(), fetchDailyGamePackage: DailyGameServices['fetchDailyGamePackage'] = async (day) => packageForDay(day)) {
   const services: DailyGameServices = { dailyGame: f.repository, fetchDailyGamePackage };
   const store = configureStore({ reducer: { auth: authReducer, dailyGame: gameReducer },
     middleware: (defaults) => defaults({ thunk: { extraArgument: services } }) });
   store.dispatch(setAuth(user('A')));
-  const request = (operation: 'load' | 'start' | 'expire') => {
-    const day = istanbulDate(new Date(f.clock()));
-    const session = { userId: store.getState().auth.user!.id, sessionGeneration: store.getState().auth.sessionGeneration, day };
-    return store.dispatch(runDailyGame(operation === 'load' ? { ...session, operation }
-      : { ...session, operation, quizId: dailyGamePackageId(day, 135812) }));
+  const today = () => istanbulDate(new Date(f.clock()));
+  const session = () => ({ userId: store.getState().auth.user!.id, sessionGeneration: store.getState().auth.sessionGeneration });
+  const load = (day = today()) => store.dispatch(loadDailyGamePackage({ ...session(), day }));
+  const restore = () => store.dispatch(runDailyGame({ ...session(), operation: 'restore' }));
+  const open = async () => { await restore().unwrap(); return load().unwrap(); };
+  const identity = () => {
+    const attempt = store.getState().dailyGame.round?.attempt;
+    return { day: attempt?.day ?? today(), quizId: attempt?.quizId ?? dailyGamePackageId(today(), 135812) };
   };
-  const answer = (question: number, option: number) => store.dispatch(runDailyGame({
-    userId: store.getState().auth.user!.id, sessionGeneration: store.getState().auth.sessionGeneration,
-    day: istanbulDate(new Date(f.clock())), operation: 'answer', question, option,
-    quizId: dailyGamePackageId(istanbulDate(new Date(f.clock())), 135812),
-  }));
-  return { f, store, services, request, answer };
+  const request = (operation: 'start' | 'expire') => store.dispatch(runDailyGame(operation === 'start'
+    ? { ...session(), operation, day: today(), quizId: store.getState().dailyGame.questionPackage?.game.id ?? 'missing', startedAt: f.clock() }
+    : { ...session(), operation, ...identity() }));
+  const answer = (question: number, option: number) => store.dispatch(runDailyGame({ ...session(), ...identity(), operation: 'answer', question, option }));
+  const view = (keepResult = false) => dailyGameView(store.getState(), today(), keepResult);
+  return { f, store, request, answer, load, restore, open, view, session };
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (error: Error) => void;
+  const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no; });
+  return { promise, resolve, reject };
 }
 
 test('fixture has the five requested templates, three translated options, one valid answer and explanations', () => {
@@ -243,72 +253,164 @@ test('invalid persisted ownership, times, answers and completion are rejected wi
   }
 });
 
-test('Redux rejects double start/answer while persistence is pending', async () => {
+test('Redux rejects double start and answer while persistence is pending', async () => {
   const h = harness();
-  await h.request('load').unwrap();
+  await h.open();
   const first = h.request('start');
-  assert.equal(runDailyGame.rejected.match(await h.request('start')),true);
+  assert.ok(runDailyGame.rejected.match(await h.request('start')));
   await first.unwrap();
-  const answer = h.answer(0,0);
-  assert.equal(runDailyGame.rejected.match(await h.answer(0,2)),true);
+  const answer = h.answer(0, 0);
+  assert.ok(runDailyGame.rejected.match(await h.answer(0, 2)));
   await answer.unwrap();
-  assert.equal(h.store.getState().dailyGame.attempt?.answers.length,1);
+  assert.equal(h.view().attempt?.answers.length, 1);
 });
 
 test('late storage responses cannot restore a previous account or same-account obsolete session', async () => {
   const h = harness();
-  await h.request('load').unwrap();
-  let release!: () => void;
-  const pending = new Promise<void>((resolve) => { release = resolve; });
+  await h.open();
+  const pending = deferred<void>();
   const original = h.f.storage.getItem;
-  h.f.storage.getItem = async (key) => { await pending; return original(key); };
+  h.f.storage.getItem = async (key) => { await pending.promise; return original(key); };
   const request = h.request('start');
   h.store.dispatch(setAuth(user('B')));
-  assert.equal(h.store.getState().dailyGame.attempt,null);
-  release();
+  assert.equal(h.view().attempt, null);
+  pending.resolve();
   await assert.rejects(request.unwrap());
-  assert.equal(h.store.getState().dailyGame.attempt,null);
-  h.f.storage.getItem=original;
-  await h.request('load').unwrap();
-  assert.equal(h.store.getState().dailyGame.attempt,null);
+  assert.equal(h.view().attempt, null);
+  h.f.storage.getItem = original;
+  await h.open();
+  assert.equal(h.view().attempt, null);
   const old = h.request('start');
   h.store.dispatch(clearAuth());
   h.store.dispatch(setAuth(user('B')));
   await assert.rejects(old.unwrap());
-  assert.equal(h.store.getState().dailyGame.attempt,null);
+  assert.equal(h.view().attempt, null);
 });
 
-test('Redux reload resumes, finalizes after background timeout, and keeps completed results on re-entry', async () => {
+test('an active round accepts answers during package refresh and after its failure, and persists timeout once', async () => {
+  const failing = deferred<DailyGameQuestionPackage>();
+  const pending = deferred<DailyGameQuestionPackage>();
+  let loads = 0;
+  const h = harness(fixture(), (day) => [Promise.resolve(packageForDay(day)), failing.promise, pending.promise][loads++]);
+  await h.open();
+  const start = await h.request('start').unwrap();
+  assert.ok(start);
+  h.f.advance(45_000);
+  const refresh = h.load();
+  assert.equal(h.view().busy, false);
+  assert.equal(remainingSeconds(h.view().attempt!, h.f.clock()), 15);
+  await h.answer(0, 0).unwrap();
+  failing.reject(new Error('network failed on foreground'));
+  await assert.rejects(refresh.unwrap(), { message: 'network failed on foreground' });
+  h.f.advance(400);
+  assert.equal(h.view().hasError, false);
+  await h.answer(1, 1).unwrap();
+  const retry = h.load();
+  h.f.advance(14_600);
+  const beforeExpiry = h.f.writes();
+  const expiry = h.request('expire');
+  assert.ok(runDailyGame.rejected.match(await h.request('expire')));
+  const completed = await expiry.unwrap();
+  assert.equal(completed?.attempt.completedAt, start.attempt.deadlineAt);
+  assert.equal(h.f.writes(), beforeExpiry + 1);
+  assert.equal(h.view().busy, false);
+  pending.resolve(packageForDay(DAY));
+  await retry.unwrap();
+  assert.deepEqual(h.view().attempt, completed?.attempt);
+  assert.equal(h.f.writes(), beforeExpiry + 1);
+});
+
+test('the saved package restores the same deadline without a network response, including after timeout', async () => {
   const h = harness();
-  await h.request('load').unwrap();
+  await h.open();
   await h.request('start').unwrap();
-  await h.answer(0,0).unwrap();
+  await h.answer(0, 0).unwrap();
   h.f.advance(30_000);
-  await h.request('load').unwrap();
-  const active=h.store.getState().dailyGame.attempt!;
-  assert.equal(remainingSeconds(active,h.f.clock()),30);
-  assert.equal(active.answers.length,1);
+  const pending = deferred<DailyGameQuestionPackage>();
+  const restarted = harness({ ...h.f, repository: createDailyGameRepository(h.f.storage, h.f.clock) }, () => pending.promise);
+  const refresh = restarted.load();
+  const saved = await restarted.restore().unwrap();
+  assert.ok(saved);
+  assert.equal(saved.questionPackage.copy.film, 'Dracula 3D');
+  assert.equal(remainingSeconds(saved.attempt, h.f.clock()), 30);
+  assert.equal(saved.attempt.answers.length, 1);
+  assert.equal(restarted.view().busy, false);
   h.f.advance(30_000);
-  await h.request('expire').unwrap();
-  const final=h.store.getState().dailyGame.attempt!;
-  assert.deepEqual(gameResult(final),{correct:1,incorrect:0,unanswered:4});
-  assert.equal(runDailyGame.rejected.match(await h.answer(1,1)),true);
-  await h.request('load').unwrap();
-  assert.deepEqual(h.store.getState().dailyGame.attempt,final);
+  const beforeExpiry = h.f.writes();
+  const final = await restarted.restore().unwrap();
+  assert.ok(final);
+  assert.deepEqual(gameResult(final.attempt), { correct: 1, incorrect: 0, unanswered: 4 });
+  assert.equal(h.f.writes(), beforeExpiry + 1);
+  assert.deepEqual(await restarted.restore().unwrap(), final);
+  pending.resolve(packageForDay(DAY));
+  await refresh.unwrap();
+  assert.equal(h.f.writes(), beforeExpiry + 1);
 });
 
-test('Redux refuses yesterday’s stale event at Istanbul midnight and loads a fresh day', async () => {
-  const h=harness();
-  await h.request('load').unwrap();
-  await h.request('start').unwrap();
-  h.f.advance(Date.parse('2026-11-18T21:00:00Z')-START);
-  const auth=h.store.getState().auth;
-  const stale=await h.store.dispatch(runDailyGame({userId:'A',sessionGeneration:auth.sessionGeneration,day:DAY,
-    operation:'answer',quizId:dailyGamePackageId(DAY,135812),question:0,option:0}));
-  assert.equal(runDailyGame.rejected.match(stale),true);
-  await h.request('load').unwrap();
-  assert.equal(h.store.getState().dailyGame.day,'2026-11-19');
-  assert.equal(h.store.getState().dailyGame.attempt,null);
+test('the new Istanbul day supersedes a pending older package and ignores its late success or error', async () => {
+  for (const outcome of ['success', 'error']) {
+    const old = deferred<DailyGameQuestionPackage>();
+    const next = packageForDay('2026-11-19', 19766, 'Inspector Gadget 2');
+    const h = harness(fixture(), (day) => day === DAY ? old.promise : Promise.resolve(next));
+    h.f.advance(Date.parse('2026-11-18T20:59:55Z') - START);
+    await h.restore().unwrap();
+    const previous = h.load();
+    h.f.advance(6_000);
+    assert.equal((await h.load().unwrap()).questionPackage?.game.id, next.game.id);
+    if (outcome === 'success') old.resolve(packageForDay(DAY));
+    else old.reject(new Error('previous day request failed'));
+    await assert.rejects(previous.unwrap());
+    assert.equal(h.view().questionPackage?.game.id, next.game.id);
+    assert.equal(h.view().hasError, false);
+    assert.equal(h.store.getState().dailyGame.requestId, null);
+  }
+});
+
+test('a round that starts before Istanbul midnight keeps its original package and full 60 seconds', async () => {
+  const next = packageForDay('2026-11-19', 19766, 'Inspector Gadget 2');
+  const h = harness(fixture(), async (day) => day === DAY ? packageForDay(day) : next);
+  h.f.advance(Date.parse('2026-11-18T20:59:55Z') - START);
+  await h.open();
+  const started = await h.request('start').unwrap();
+  assert.ok(started);
+  h.f.advance(6_000);
+  await h.load().unwrap();
+  assert.equal(h.view().questionPackage?.game.id, started.questionPackage.game.id);
+  assert.equal(remainingSeconds(h.view().attempt!, h.f.clock()), 54);
+  assert.ok(runDailyGame.rejected.match(await h.request('start')));
+  h.f.advance(53_999);
+  assert.equal((await h.answer(0, 0).unwrap())?.attempt.day, DAY);
+  h.f.advance(1);
+  const completed = await h.request('expire').unwrap();
+  assert.equal(completed?.attempt.completedAt, started.attempt.startedAt + 60_000);
+  assert.equal(h.view(true).questionPackage?.game.id, started.questionPackage.game.id);
+  assert.equal(h.view().attempt, null);
+  assert.equal(h.view().questionPackage?.game.id, next.game.id);
+  const newRound = await h.request('start').unwrap();
+  assert.equal(newRound?.attempt.quizId, next.game.id);
+  assert.equal(newRound?.attempt.answers.length, 0);
+  const stale = await h.store.dispatch(runDailyGame({ ...h.session(), day: DAY, quizId: started.attempt.quizId,
+    operation: 'answer', question: 0, option: 0 }));
+  assert.ok(runDailyGame.rejected.match(stale));
+  assert.deepEqual(await h.f.repository.load('A', DAY, started.attempt.quizId), completed?.attempt);
+});
+
+test('a start tapped just before midnight keeps the same timestamp when the pending action crosses midnight', async () => {
+  const h = harness();
+  const clickedAt = Date.parse('2026-11-18T20:59:59.999Z');
+  h.f.advance(clickedAt - START);
+  await h.open();
+  const unsubscribe = h.store.subscribe(() => {
+    if (h.store.getState().dailyGame.roundRequestId === null) return;
+    unsubscribe();
+    h.f.advance(1);
+  });
+  const round = await h.request('start').unwrap();
+  assert.equal(istanbulDate(new Date(h.f.clock())), '2026-11-19');
+  assert.equal(round?.attempt.startedAt, clickedAt);
+  assert.equal(round?.attempt.deadlineAt, clickedAt + 60_000);
+  assert.deepEqual(await h.f.repository.restoreRound('A'), round);
+  assert.equal((await h.answer(0, 0).unwrap())?.attempt.day, DAY);
 });
 
 test('December 2 Dracula package starts independently of a finished legacy mock and keeps accounts separate', async () => {
@@ -320,43 +422,61 @@ test('December 2 Dracula package starts independently of a finished legacy mock 
   assert.ok((await f.repository.load('A', day))?.completedAt);
   const legacy = f.values.get(attemptStorageKey('A', day));
   const h = harness(f);
-  const afterLegacy = await h.request('load').unwrap();
+  const afterLegacy = await h.open();
   assert.equal(afterLegacy.questionPackage?.copy.film, 'Dracula 3D');
-  assert.equal(afterLegacy.attempt, null);
+  assert.equal(h.view().attempt, null);
   const fresh = await h.request('start').unwrap();
-  assert.equal(fresh.attempt?.quizId, dailyGamePackageId(day, 135812));
-  assert.equal(fresh.attempt?.completedAt, null);
+  assert.equal(fresh?.attempt.quizId, dailyGamePackageId(day, 135812));
+  assert.equal(fresh?.attempt.completedAt, null);
   await h.answer(0, 0).unwrap();
   h.store.dispatch(setAuth(user('B')));
-  const b = await h.request('load').unwrap();
+  const b = await h.open();
   assert.deepEqual(b.questionPackage, afterLegacy.questionPackage);
-  assert.equal(b.attempt, null);
+  assert.equal(h.view().attempt, null);
   h.store.dispatch(setAuth(user('A')));
-  assert.equal((await h.request('load').unwrap()).attempt?.answers.length, 1);
+  assert.equal((await h.restore().unwrap())?.attempt.answers.length, 1);
   assert.equal(f.values.get(attemptStorageKey('A', day)), legacy);
+});
+
+test('a previously saved published result gains an offline package snapshot on its next successful load', async () => {
+  const h = harness();
+  const questionPackage = packageForDay(DAY);
+  await h.f.repository.start('A', DAY, questionPackage.game.id);
+  h.f.advance(60_000);
+  await h.open();
+  assert.equal(h.view().attempt?.completedAt, START + 60_000);
+  const restarted = createDailyGameRepository(h.f.storage, h.f.clock);
+  assert.deepEqual(await restarted.restoreRound('A'), { questionPackage, attempt: h.view().attempt });
 });
 
 test('an unavailable package and a request failure stay distinct and retry can recover', async () => {
   let response: 'missing' | 'error' | 'ready' = 'missing';
   const h = harness(fixture(), async (day) => {
     if (response === 'error') throw new Error('network');
-    return response === 'ready' ? draculaPackage(day) : null;
+    return response === 'ready' ? packageForDay(day) : null;
   });
-  assert.deepEqual(await h.request('load').unwrap(), { questionPackage: null, attempt: null });
-  assert.equal(h.store.getState().dailyGame.hasError, false);
+  assert.equal((await h.open()).questionPackage, null);
+  assert.equal(h.view().hasError, false);
   assert.ok(runDailyGame.rejected.match(await h.request('start')));
   response = 'error';
-  await assert.rejects(h.request('load').unwrap(), { message: 'network' });
-  assert.equal(h.store.getState().dailyGame.hasError, true);
+  await assert.rejects(h.load().unwrap(), { message: 'network' });
+  assert.equal(h.view().hasError, true);
   response = 'ready';
-  assert.equal((await h.request('load').unwrap()).questionPackage?.tmdbId, 135812);
-  assert.equal(h.store.getState().dailyGame.hasError, false);
+  assert.equal((await h.load().unwrap()).questionPackage?.tmdbId, 135812);
+  assert.equal(h.view().hasError, false);
 });
 
-test('the mobile parser rejects a mismatched date or malformed questions', () => {
-  const packageData = draculaPackage('2026-12-02');
-  assert.equal(parseDailyGamePackage(packageData, packageData.day), packageData);
+test('the mobile parser applies the publication whitespace and option uniqueness rules', () => {
+  const { day } = packageForDay('2026-12-02');
+  const packageData = packageForDay(day);
+  const question = packageData.copy.questions.actor;
   assert.throws(() => parseDailyGamePackage(packageData, '2026-12-03'));
-  packageData.copy.questions.actor.options[1] = packageData.copy.questions.actor.options[0];
-  assert.throws(() => parseDailyGamePackage(packageData, packageData.day));
+  for (const options of [['A', 'A\t', 'B'], ['A', ' a\n', 'B'], ['A', '\t\n ', 'B']] as const) {
+    question.options = [...options];
+    assert.throws(() => parseDailyGamePackage(packageData, day));
+  }
+  question.options = [' A ', '\tB', 'C\n'];
+  assert.equal(parseDailyGamePackage(packageData, day), packageData);
+  question.prompt = '\t \n';
+  assert.throws(() => parseDailyGamePackage(packageData, day));
 });

@@ -3,56 +3,56 @@ import { AppState } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { useDispatch, useSelector } from 'react-redux';
 import { store, type AppDispatch, type RootState } from '../store';
-import { runDailyGame } from '../store/dailyGameSlice';
-import { finishExpiredAttempt } from '../features/daily-game/model';
+import { dailyGameView, loadDailyGamePackage, runDailyGame } from '../store/dailyGameSlice';
 import { istanbulDate } from '../utils/istanbulDate';
 
-export function useDailyGame() {
+export function useDailyGame(keepResult = false) {
   const dispatch = useDispatch<AppDispatch>();
-  const { user, sessionGeneration } = useSelector((state: RootState) => state.auth);
-  const state = useSelector((state: RootState) => state.dailyGame);
+  const auth = useSelector((state: RootState) => state.auth);
+  const dailyGame = useSelector((state: RootState) => state.dailyGame);
+  const { user, sessionGeneration } = auth;
   const userId = user?.id ?? null;
   const [now, setNow] = useState(Date.now);
   const day = istanbulDate(new Date(now));
-  const reload = useCallback(() => {
+
+  const sync = useCallback((refresh: boolean) => {
     const time = Date.now();
     setNow(time);
-    return userId ? dispatch(runDailyGame({ userId, sessionGeneration, day: istanbulDate(new Date(time)), operation: 'load' })) : null;
+    if (!userId) return;
+    const currentDay = istanbulDate(new Date(time));
+    const current = store.getState().dailyGame;
+    const session = { userId, sessionGeneration };
+    const shouldRestore = current.roundError ? refresh : !current.hasRestored;
+    if (current.roundRequestId === null && shouldRestore) {
+      void dispatch(runDailyGame({ ...session, operation: 'restore' }));
+    } else if (current.roundRequestId === null && !current.roundError
+      && current.round?.attempt.completedAt === null && time >= current.round.attempt.deadlineAt) {
+      const { day, quizId } = current.round.attempt;
+      void dispatch(runDailyGame({ ...session, day, quizId, operation: 'expire' }));
+    }
+    if (refresh || current.day !== currentDay || (!current.hasLoaded && !current.hasError)) {
+      void dispatch(loadDailyGamePackage({ ...session, day: currentDay }));
+    }
   }, [dispatch, userId, sessionGeneration]);
 
+  const reload = useCallback(() => { sync(true); }, [sync]);
   useFocusEffect(useCallback(() => {
     reload();
-    const tick = () => {
-      const time = Date.now();
-      setNow(time);
-      if (!userId) return;
-      const currentDay = istanbulDate(new Date(time));
-      const current = store.getState().dailyGame;
-      if (current.requestId !== null) return;
-      if (current.day !== currentDay || (!current.hasLoaded && !current.hasError)) {
-        void dispatch(runDailyGame({ userId, sessionGeneration, day: currentDay, operation: 'load' }));
-      } else if (!current.hasError && current.attempt?.completedAt === null && time >= current.attempt.deadlineAt) {
-        void dispatch(runDailyGame({ userId, sessionGeneration, day: currentDay, quizId: current.attempt.quizId, operation: 'expire' }));
-      }
-    };
-    const timer = setInterval(tick, 250);
+    const timer = setInterval(() => sync(false), 250);
     const subscription = AppState.addEventListener('change', (next) => { if (next === 'active') reload(); });
     return () => { clearInterval(timer); subscription.remove(); };
-  }, [dispatch, reload, userId, sessionGeneration]));
+  }, [reload, sync]));
 
-  const owned = state.userId === userId && state.sessionGeneration === sessionGeneration && state.day === day;
-  const questionPackage = owned ? state.questionPackage : null;
-  const attempt = owned && state.attempt
-    ? state.requestId !== null ? state.attempt : finishExpiredAttempt(state.attempt, now) : null;
-  const start = () => userId && questionPackage
-    ? dispatch(runDailyGame({ userId, sessionGeneration, day, quizId: questionPackage.game.id, operation: 'start' })) : null;
+  const view = dailyGameView({ auth, dailyGame }, day, keepResult);
+  const { attempt, questionPackage } = view;
+  const start = () => userId && questionPackage && !attempt
+    ? dispatch(runDailyGame({ userId, sessionGeneration, day, quizId: questionPackage.game.id,
+      operation: 'start', startedAt: Date.now() })) : null;
   const answer = (option: number) => {
     if (userId && attempt && attempt.completedAt === null) {
-      void dispatch(runDailyGame({ userId, sessionGeneration, day, quizId: attempt.quizId, operation: 'answer', question: attempt.answers.length, option }));
+      void dispatch(runDailyGame({ userId, sessionGeneration, day: attempt.day, quizId: attempt.quizId,
+        operation: 'answer', question: attempt.answers.length, option }));
     }
   };
-  return { questionPackage, attempt, now, start, answer, reload,
-    hasError: owned && state.hasError,
-    busy: !owned || state.requestId !== null || (!state.hasLoaded && !state.hasError),
-  };
+  return { ...view, now, start, answer, reload };
 }

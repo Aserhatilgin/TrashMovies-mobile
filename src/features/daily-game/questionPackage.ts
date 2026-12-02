@@ -41,6 +41,11 @@ function isText(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0;
 }
 
+function optionKey(option: string): string {
+  // Match the publication RPC without relying on a database or device locale.
+  return option.trim().replace(/[A-Z]/g, (letter) => letter.toLowerCase());
+}
+
 export function parseDailyGamePackage(value: unknown, day: string): DailyGameQuestionPackage {
   const invalid = (): never => { throw new Error('Invalid daily game package.'); };
   if (!isRecord(value) || value.day !== day || typeof value.tmdbId !== 'number'
@@ -57,7 +62,7 @@ export function parseDailyGamePackage(value: unknown, day: string): DailyGameQue
       || (definition.correctOption !== 0 && definition.correctOption !== 1 && definition.correctOption !== 2)
       || !isRecord(copy) || !isText(copy.prompt) || !isText(copy.explanation)
       || !Array.isArray(copy.options) || copy.options.length !== 3 || !copy.options.every(isText)
-      || new Set(copy.options.map((option: string) => option.trim().toLowerCase())).size !== 3) return invalid();
+      || new Set(copy.options.map(optionKey)).size !== 3) return invalid();
   }
   return value as unknown as DailyGameQuestionPackage;
 }

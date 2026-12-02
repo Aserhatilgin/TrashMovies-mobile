@@ -60,6 +60,18 @@ node scripts/tmdb/publish-daily-game.ts 2026-12-02 --local
 matching `SUPABASE_EXPECTED_PROJECT_REF`. The command looks up the film in `daily_movies`.
 An incomplete package produces no insert. The first complete publication wins, and subsequent
 runs return `already_published` without replacing questions, answer indices or option order.
+Reads return the film title and TMDB ID captured during publication. Validation trims
+ECMAScript whitespace and folds ASCII case when comparing options for uniqueness.
+
+To verify the migration in a fresh isolated Supabase database, use the temporary setup in
+[the Supabase test README](../../supabase/tests/README.md) and pass its container name to:
+
+```bash
+node supabase/tests/daily_game_publication_local.ts "$TM_TASTE_CONTAINER"
+```
+
+The checks cover validation parity, an invalid first write, the film snapshot, and two
+separate database sessions racing to publish different packages for a previously empty date.
 
 ## Resolve Onboarding V1 movie IDs without importing
 

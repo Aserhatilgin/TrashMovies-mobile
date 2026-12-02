@@ -18,7 +18,7 @@ export default function GameScreen() {
     const request = game.start();
     if (!request) return;
     const result = await request;
-    if (runDailyGame.fulfilled.match(result) && result.payload.attempt) router.push('/(main)/daily-games');
+    if (runDailyGame.fulfilled.match(result) && result.payload) router.push('/(main)/daily-games');
   };
   const { width } = useWindowDimensions();
   const cardWidth = (width - HORIZONTAL_PADDING * 2 - CARD_GAP) / 2;
