@@ -29,11 +29,18 @@ export interface TmdbMovieCandidate {
   backdrop_path?: unknown;
   release_date?: unknown;
   original_language?: unknown;
+  runtime?: unknown;
   vote_average?: unknown;
   vote_count?: unknown;
   popularity?: unknown;
   adult?: unknown;
   genre_ids?: unknown;
+}
+
+export interface TmdbMovieCredits {
+  id?: unknown;
+  cast?: unknown;
+  crew?: unknown;
 }
 
 export interface TmdbDiscoverPage {

@@ -12,7 +12,7 @@ const MAX_TMDB_RATING = 5;
 const MIN_VOTE_COUNT = 100;
 const MIN_OVERVIEW_LENGTH = 40;
 
-function asNonBlankString(value: unknown): string | null {
+export function asNonBlankString(value: unknown): string | null {
   if (typeof value !== 'string') {
     return null;
   }
@@ -25,7 +25,7 @@ function asFiniteNumber(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
-function isValidDate(value: string): boolean {
+export function isValidDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
     return false;
   }

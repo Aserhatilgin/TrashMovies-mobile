@@ -1,21 +1,29 @@
-import { Ionicons } from '@expo/vector-icons';
-import { StyleSheet, Text, View } from 'react-native';
-
+import { router } from 'expo-router';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { DailyGameEntry, DailyGameFeedback } from '../../components/daily-game/DailyGameEntry';
+import { DailyGameQuestion } from '../../components/daily-game/DailyGameQuestion';
+import { DailyGameResults } from '../../components/daily-game/DailyGameResults';
 import { currentTheme as theme } from '../../constants/Colors';
-import { currentLang as lang } from '../../constants/Translations';
+import { useDailyGame } from '../../hooks/useDailyGame';
 
 export default function DailyGamesScreen() {
-  return (
-    <View style={[styles.container, { backgroundColor: theme.background }]}>
-      <Ionicons name="game-controller-outline" size={56} color={theme.primary} />
-      <Text style={[styles.title, { color: theme.text }]}>{lang.game.dailyTitle}</Text>
-      <Text style={[styles.message, { color: theme.mutedText }]}>{lang.game.dailyPlaceholder}</Text>
-    </View>
-  );
+  const game = useDailyGame(true);
+  const backToGames = () => router.replace('/(main)/(drawer)/(tabs)/game');
+  return <SafeAreaView edges={['bottom']} style={[styles.container, { backgroundColor: theme.background }]}>
+    {game.attempt && game.questionPackage ? <>
+      {game.hasError ? <View style={styles.feedback}>
+        <DailyGameFeedback busy={game.busy} hasError={game.hasError} onRetry={() => { game.reload(); }} />
+      </View> : null}
+      {game.attempt.completedAt !== null
+        ? <DailyGameResults questionPackage={game.questionPackage} attempt={game.attempt} onBack={backToGames} />
+        : <DailyGameQuestion questionPackage={game.questionPackage} attempt={game.attempt} now={game.now}
+          busy={game.busy || game.hasError} onAnswer={game.answer} />}
+    </> : <ScrollView contentContainerStyle={styles.feedback}>
+      <DailyGameEntry film={game.questionPackage?.copy.film ?? null} attempt={null} busy={game.busy} hasError={game.hasError}
+        onPlay={() => { game.start(); }} onRetry={() => { game.reload(); }} />
+    </ScrollView>}
+  </SafeAreaView>;
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12 },
-  title: { fontSize: 22, fontWeight: '700', textAlign: 'center' },
-  message: { fontSize: 15, textAlign: 'center' },
-});
+const styles = StyleSheet.create({ container: { flex: 1 }, feedback: { padding: 20 } });

@@ -1,14 +1,25 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { currentTheme as theme } from '../../../../constants/Colors';
 import { currentLang as lang } from '../../../../constants/Translations';
+import { DailyGameEntry } from '../../../../components/daily-game/DailyGameEntry';
+import { useDailyGame } from '../../../../hooks/useDailyGame';
+import { runDailyGame } from '../../../../store/dailyGameSlice';
 
 const HORIZONTAL_PADDING = 20;
 const CARD_GAP = 12;
 
 export default function GameScreen() {
+  const game = useDailyGame();
+  const openGame = async () => {
+    if (game.attempt) { router.push('/(main)/daily-games'); return; }
+    const request = game.start();
+    if (!request) return;
+    const result = await request;
+    if (runDailyGame.fulfilled.match(result) && result.payload) router.push('/(main)/daily-games');
+  };
   const { width } = useWindowDimensions();
   const cardWidth = (width - HORIZONTAL_PADDING * 2 - CARD_GAP) / 2;
   const games = [
@@ -28,26 +39,8 @@ export default function GameScreen() {
         <Text style={[styles.scoreValue, { color: theme.primary }]}>{lang.game.previewScore}</Text>
       </View>
 
-      <Pressable
-        accessibilityLabel={lang.game.openDailyGames}
-        accessibilityRole="button"
-        onPress={() => router.push('/(main)/daily-games')}
-        style={({ pressed }) => [
-          styles.featuredCard,
-          { backgroundColor: theme.inputBg, borderColor: theme.primary, opacity: pressed ? 0.85 : 1 },
-        ]}
-      >
-        <View style={[styles.featuredIcon, { backgroundColor: theme.background }]}>
-          <Ionicons name="game-controller-outline" size={52} color={theme.primary} />
-        </View>
-        <View style={styles.featuredFooter}>
-          <View style={styles.featuredText}>
-            <Text style={[styles.featuredTitle, { color: theme.text }]}>{lang.game.dailyTitle}</Text>
-            <Text style={[styles.featuredSubtitle, { color: theme.mutedText }]}>{lang.game.dailySubtitle}</Text>
-          </View>
-          <Ionicons name="arrow-forward" size={22} color={theme.primary} />
-        </View>
-      </Pressable>
+      <DailyGameEntry film={game.questionPackage?.copy.film ?? null} attempt={game.attempt} busy={game.busy} hasError={game.hasError}
+        onPlay={() => { void openGame(); }} onRetry={() => { game.reload(); }} />
 
       <Text style={[styles.sectionTitle, { color: theme.text }]}>{lang.game.allGames}</Text>
       <View style={styles.grid}>
@@ -74,12 +67,6 @@ const styles = StyleSheet.create({
   scoreLabel: { fontSize: 16, fontWeight: '700' },
   previewLabel: { fontSize: 12, marginTop: 4 },
   scoreValue: { fontSize: 30, fontWeight: '800' },
-  featuredCard: { borderWidth: 1, borderRadius: 16, padding: 16, gap: 18 },
-  featuredIcon: { height: 110, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  featuredFooter: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  featuredText: { flex: 1, gap: 4 },
-  featuredTitle: { fontSize: 21, fontWeight: '800' },
-  featuredSubtitle: { fontSize: 13 },
   sectionTitle: { fontSize: 18, fontWeight: '700', marginTop: 4 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: CARD_GAP },
   gameCard: { borderWidth: 1, borderRadius: 16, padding: 12, gap: 8 },
