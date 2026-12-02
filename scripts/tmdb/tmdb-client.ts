@@ -2,6 +2,7 @@ import type {
   TmdbDiscoverPage,
   TmdbGenre,
   TmdbMovieCandidate,
+  TmdbMovieCredits,
 } from './types.ts';
 
 const TMDB_API_BASE_URL = 'https://api.themoviedb.org/3';
@@ -14,7 +15,7 @@ const MAX_RETRIES = 3;
 const MAX_TMDB_PAGE = 500;
 const REQUEST_TIMEOUT_MS = 15_000;
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
@@ -143,6 +144,22 @@ export class TmdbClient {
       ...payload,
       genre_ids: payload.genres.map((genre) => (genre as TmdbGenre).id),
     };
+  }
+
+  async fetchMovieCredits(tmdbId: number): Promise<TmdbMovieCredits> {
+    if (!Number.isSafeInteger(tmdbId) || tmdbId < 1) {
+      throw new Error('TMDB movie credits require a positive integer ID.');
+    }
+
+    const payload = await this.get(
+      `/movie/${tmdbId}/credits`,
+      new URLSearchParams({ language: TMDB_LANGUAGE }),
+    );
+    if (!isRecord(payload) || payload.id !== tmdbId) {
+      throw new Error(`TMDB returned invalid credits for movie ${tmdbId}.`);
+    }
+
+    return payload;
   }
 
   async searchMoviesByTitleAndYear(

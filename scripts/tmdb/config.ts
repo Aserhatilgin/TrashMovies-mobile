@@ -3,7 +3,7 @@ import type { ImportConfig } from './types.ts';
 const DEFAULT_LIMIT = 5;
 const MAX_LIMIT = 500;
 
-function validateSupabaseServiceRoleKey(serviceRoleKey: string): void {
+export function validateSupabaseServiceRoleKey(serviceRoleKey: string): void {
   if (serviceRoleKey.startsWith('sb_publishable_')) {
     throw new Error(
       'SUPABASE_SERVICE_ROLE_KEY appears to contain a public credential.',
@@ -37,7 +37,7 @@ function validateSupabaseServiceRoleKey(serviceRoleKey: string): void {
   }
 }
 
-function validateSupabaseProject(
+export function validateSupabaseProject(
   supabaseUrl: string,
   expectedProjectRef: string,
 ): void {

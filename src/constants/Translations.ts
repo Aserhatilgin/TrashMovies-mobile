@@ -214,7 +214,7 @@ export const tr = {
     score: 'Oyun Puanın',
     previewScore: '300',
     previewLabel: 'Örnek puan',
-    dailyTitle: 'Günlük Oyunlar',
+    dailyTitle: 'Günün Oyunu',
     dailySubtitle: 'Bugünün önerilen oyunlarını oyna',
     dailyPlaceholder: 'Günlük oyunlar yakında burada olacak.',
     openDailyGames: 'Günlük Oyunları aç',
@@ -224,6 +224,56 @@ export const tr = {
     posterQuiz: 'Poster Quiz',
     trueFalse: 'Doğru / Yanlış',
     findActor: 'Oyuncuyu Bul'
+  },
+  dailyGame: {
+    description: 'Bu filmi ne kadar iyi tanıyorsun?',
+    details: '5 soru · 60 saniye',
+    start: 'Oyuna başla',
+    resume: 'Oyuna devam et',
+    results: 'Sonuçları gör',
+    loading: 'Günün oyunu yükleniyor',
+    loadError: 'Günün oyunu yüklenemedi veya denemen kaydedilemedi.',
+    notReady: 'Bugünün oyunu henüz hazır değil',
+    retry: 'Tekrar dene',
+    progress: 'Soru {current} / {total}',
+    remaining: 'Kalan süre: {seconds} sn',
+    resultTitle: 'Günün sonucu',
+    finished: 'Beş soruyu tamamladın.',
+    timedOut: 'Süre doldu.',
+    correct: 'Doğru',
+    incorrect: 'Yanlış',
+    unanswered: 'Boş',
+    yourAnswer: 'Senin cevabın',
+    correctAnswer: 'Doğru cevap',
+    notAnswered: 'Yanıtlanmadı',
+    backToGames: 'Oyunlara dön',
+    questions: {
+      director: {
+        prompt: 'The Room filminin yönetmeni kimdir?',
+        options: ['Tommy Wiseau', 'Neil Breen', 'Ed Wood'],
+        explanation: 'Tommy Wiseau filmin yönetmeni, senaristi ve başrol oyuncusudur.',
+      },
+      actor: {
+        prompt: 'Mark karakterini hangi oyuncu canlandırır?',
+        options: ['Tommy Wiseau', 'Greg Sestero', 'Philip Haldiman'],
+        explanation: 'Johnny’nin en yakın arkadaşı Mark’ı Greg Sestero canlandırır.',
+      },
+      decade: {
+        prompt: 'The Room hangi on yılda gösterime girdi?',
+        options: ['1980’ler', '1990’lar', '2000’ler'],
+        explanation: 'Film 2003 yılında gösterime girdi; yani 2000’lere aittir.',
+      },
+      language: {
+        prompt: 'Filmin orijinal dili nedir?',
+        options: ['İngilizce', 'Fransızca', 'Almanca'],
+        explanation: 'The Room’un orijinal dili İngilizcedir.',
+      },
+      runtime: {
+        prompt: 'Filmin süresi hangi aralıktadır?',
+        options: ['60–89 dakika', '90–119 dakika', '120–149 dakika'],
+        explanation: 'Yaklaşık 100 dakikalık süresi, 90–119 dakika aralığına girer.',
+      },
+    },
   }
 };
 // İleride buraya 'en' (İngilizce) ekleyip Redux ile yönetebiliriz.
