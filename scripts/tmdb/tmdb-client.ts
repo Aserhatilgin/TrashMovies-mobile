@@ -14,6 +14,16 @@ const MIN_RUNTIME_MINUTES = 60;
 const MAX_RETRIES = 3;
 const MAX_TMDB_PAGE = 500;
 const REQUEST_TIMEOUT_MS = 15_000;
+const MAX_RETRY_DELAY_MS = 15_000;
+
+export class TmdbRequestError extends Error {
+  readonly reason: 'missing_data' | 'unavailable' | 'request_failed';
+
+  constructor(message: string, reason: TmdbRequestError['reason']) {
+    super(message);
+    this.reason = reason;
+  }
+}
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
@@ -54,10 +64,15 @@ export class TmdbClient {
           },
           signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
         });
-      } catch {
+        if (response.ok) return await response.json() as unknown;
+      } catch (error) {
+        if (error instanceof SyntaxError) {
+          throw new TmdbRequestError('TMDB returned invalid JSON.', 'missing_data');
+        }
         if (attempt === MAX_RETRIES) {
-          throw new Error(
+          throw new TmdbRequestError(
             `TMDB request failed after ${MAX_RETRIES} attempts or exceeded the ${REQUEST_TIMEOUT_MS}ms timeout.`,
+            'unavailable',
           );
         }
 
@@ -65,25 +80,27 @@ export class TmdbClient {
         continue;
       }
 
-      if (response.ok) {
-        return response.json() as Promise<unknown>;
-      }
-
-      const shouldRetry = response.status === 429 || response.status >= 500;
+      const shouldRetry = response.status === 408 || response.status === 429 || response.status >= 500;
+      const failure = new TmdbRequestError(
+        `TMDB request failed with HTTP ${response.status}.`,
+        response.status === 404 ? 'missing_data' : shouldRetry ? 'unavailable' : 'request_failed',
+      );
 
       if (!shouldRetry || attempt === MAX_RETRIES) {
-        throw new Error(`TMDB request failed with HTTP ${response.status}.`);
+        throw failure;
       }
 
       const retryAfterHeader = response.headers.get('retry-after');
-      const retryAfterSeconds = retryAfterHeader === null ? null : Number(retryAfterHeader);
+      const retryAfterSeconds = Number(retryAfterHeader);
+      const retryAfterDate = retryAfterHeader && !Number.isFinite(retryAfterSeconds)
+        ? Date.parse(retryAfterHeader) - Date.now() : 0;
       const retryDelay =
-        retryAfterSeconds !== null &&
         Number.isFinite(retryAfterSeconds) &&
         retryAfterSeconds > 0
         ? retryAfterSeconds * 1000
-        : 500 * 2 ** (attempt - 1);
+          : Math.max(500 * 2 ** (attempt - 1), retryAfterDate || 0);
 
+      if (retryDelay > MAX_RETRY_DELAY_MS) throw failure;
       await wait(retryDelay);
     }
 
@@ -137,7 +154,7 @@ export class TmdbClient {
           genre.name.trim() === '',
       )
     ) {
-      throw new Error(`TMDB returned invalid details for movie ${tmdbId}.`);
+      throw new TmdbRequestError(`TMDB returned invalid details for movie ${tmdbId}.`, 'missing_data');
     }
 
     return {
@@ -156,7 +173,7 @@ export class TmdbClient {
       new URLSearchParams({ language: TMDB_LANGUAGE }),
     );
     if (!isRecord(payload) || payload.id !== tmdbId) {
-      throw new Error(`TMDB returned invalid credits for movie ${tmdbId}.`);
+      throw new TmdbRequestError(`TMDB returned invalid credits for movie ${tmdbId}.`, 'missing_data');
     }
 
     return payload;
