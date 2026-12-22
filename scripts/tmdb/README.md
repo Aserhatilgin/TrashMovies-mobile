@@ -73,6 +73,47 @@ node supabase/tests/daily_game_publication_local.ts "$TM_TASTE_CONTAINER"
 The checks cover validation parity, an invalid first write, the film snapshot, and two
 separate database sessions racing to publish different packages for a previously empty date.
 
+## Preview and publish an Istanbul date range
+
+From `mobile/`, use Node.js 24 and a private output directory. The dates are inclusive
+`Europe/Istanbul` calendar dates in `YYYY-MM-DD` form.
+
+```bash
+manifest_dir=$(mktemp -d)
+node --env-file=.env.import.local scripts/tmdb/daily-game-batch-cli.ts \
+  preview 2026-12-23 2027-01-01 "$manifest_dir/manifest.json"
+```
+
+Preview reads the remote `daily_movies` calendar and TMDB. It makes no Supabase writes.
+It uses the same hosted project guard and importer credentials as the single-day publisher.
+Each package goes through the mobile validator. Preview runs up to three TMDB requests
+at once, with at most three attempts per request for temporary failures.
+
+The command creates a new JSON manifest with a result for every requested date and exits
+with code 1 if any package is missing or invalid. Inspect the date-level report for missing
+calendar entries, incomplete TMDB data, failed requests or invalid packages. Use a new
+output path when regenerating. Keep the manifest private because it contains answer keys.
+
+After reviewing the expected package and question counts, publish that same manifest
+using the authorized importer credentials.
+
+```bash
+node --env-file=.env.import.local scripts/tmdb/daily-game-batch-cli.ts \
+  publish "$manifest_dir/manifest.json"
+```
+
+Publish requires a complete manifest for the configured project. It revalidates the
+packages before writing, checks the current calendar assignment before each insert,
+and calls `publish_daily_game_package` in date order. Publish needs no TMDB token and
+does not regenerate the questions. Previously published dates are reported as
+`already_published` and skipped.
+
+If any date fails, the reporting command exits with code 1 and successful inserts remain
+committed. After a temporary failure, rerun with the same manifest. If a calendar assignment
+changed, preview the updated schedule into a new manifest before publishing again. Supabase
+MCP remains read-only. The existing authenticated game RPC exposes a stored package on its
+Istanbul calendar day.
+
 ## Resolve Onboarding V1 movie IDs without importing
 
 From `mobile/`, run the standalone resolver with a local TMDB token:

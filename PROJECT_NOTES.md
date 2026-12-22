@@ -28,5 +28,29 @@ Tüm geliştirme `src/` klasörü içinde yapılacaktır:
 ## 📱 Temel Ekranlar ve Özellikler
 - **Ana Sayfa:** Günün çöp filmi önerisi ve sağ üstte 🔥 Streak (Seri) sayacı.
 - **Kategoriler:** Oyunculuk, senaryo, görsel efekt faciaları gibi alt başlıklar.
-- **Oyun Alanı:** 2-3 dakikalık film tahmin/trivia oyunları (Günlük haklı).
+- **Oyun Alanı:** Günün Oyunu, ortak takvimdeki film hakkında beş sorudan oluşur ve 60 saniye sürer. Mobil uygulama oturumlu RPC üzerinden İstanbul tarihine ait paketi okur ve oyunun sonucunu cihazda saklar.
 - **Profil:** Kullanıcı seviyesi, oyun puanları, ayarlar.
+
+## Günün Oyunu İçerik Yayını
+
+`scripts/tmdb/daily-game-batch-cli.ts` bir İstanbul tarih aralığı için `daily_movies`
+takvimini okur, mevcut TMDB üreticisini ve mobil paket doğrulayıcısını kullanarak JSON
+manifesti hazırlar. Önizleme Supabase'e yazmaz. Yayın komutu aynı manifesti doğrular,
+takvim eşleşmesini yeniden kontrol eder ve mevcut `publish_daily_game_package` RPC'siyle
+eksik günleri ekler. Başarılı eklemeler korunur ve aynı manifestle tekrar çalışılabilir.
+Oturumlu mobil kullanıcı, gelecekteki paketleri ancak kendi İstanbul yayın gününde
+alabilir. Supabase MCP doğrulama için salt okunur kalır.
+
+[Önizleme, yayın ve tekrar çalıştırma komutları](scripts/tmdb/README.md#preview-and-publish-an-istanbul-date-range)
+
+### 2 Ocak–1 Nisan 2027 uzak yayını
+
+22 Aralık 2026'da onaylı İstanbul takvimi `hgresgufhvouhckqlkzy` projesine tek
+toplu işlemle 90 yeni film ataması olarak eklendi. Aynı önizleme manifestindeki
+90 oyun paketi ve 450 soru mevcut toplu yayın komutuyla yayımlandı.
+
+Salt okunur doğrulamada 210 ortak takvim kaydı ve 102 oyun paketi sayıldı. Her iki
+takvimin son günü 1 Nisan 2027. Önceki 120 takvim kaydı, 12 oyun paketi ve 60
+filmlik kişisel öneri havuzu korundu. Yerel ve uzak 24 migration sürümü eşleşti.
+Oturumlu Expo test hesabı bugünün oyununu okuyabildi. Gelecekteki 90 paketin tamamı
+oyun RPC'sinde boş döndü ve paket tablosuna doğrudan erişim reddedildi.

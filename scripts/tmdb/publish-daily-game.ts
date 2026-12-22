@@ -1,34 +1,14 @@
-import { createClient } from '@supabase/supabase-js';
-import { validateSupabaseProject, validateSupabaseServiceRoleKey } from './config.ts';
+import { dailyGamePublicationClient } from './daily-game-publication-client.ts';
 import { generateDailyGameQuestions } from './daily-game-questions.ts';
 import { isValidDate } from './normalize-movie.ts';
 import { TmdbClient } from './tmdb-client.ts';
-
-function publicationClient(target: '--local' | '--remote') {
-  const url = process.env.SUPABASE_URL?.trim();
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
-  if (!url || !key) throw new Error('Supabase publication configuration is incomplete.');
-  const parsed = new URL(url);
-  if (parsed.pathname !== '/' || parsed.search || parsed.hash || parsed.username || parsed.password) {
-    throw new Error('Expected a Supabase API origin.');
-  }
-  if (target === '--local') {
-    if (parsed.protocol !== 'http:' || !['127.0.0.1', '[::1]'].includes(parsed.hostname) || !parsed.port) {
-      throw new Error('Local publication requires a loopback HTTP origin with a port.');
-    }
-  } else {
-    validateSupabaseProject(url, process.env.SUPABASE_EXPECTED_PROJECT_REF?.trim() ?? '');
-  }
-  validateSupabaseServiceRoleKey(key);
-  return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
-}
 
 async function main(): Promise<void> {
   const [day, target, ...extra] = process.argv.slice(2);
   if (!day || !isValidDate(day) || (target !== '--local' && target !== '--remote') || extra.length) {
     throw new Error('Usage: node scripts/tmdb/publish-daily-game.ts YYYY-MM-DD --local|--remote');
   }
-  const supabase = publicationClient(target);
+  const { supabase } = dailyGamePublicationClient(target);
   const published = await supabase.from('daily_game_packages').select('scheduled_date').eq('scheduled_date', day).maybeSingle();
   if (published.error) throw new Error('Unable to check published daily games.');
   if (published.data) {
