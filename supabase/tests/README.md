@@ -78,3 +78,49 @@ On 2026-11-03, CLI 3.0.0 and Supabase PostgreSQL 17.11 applied all 21 repository
 migrations plus the two temporary bootstrap/fixture migrations. All **32 pgTAP
 assertions passed**, and both real-session COMMIT/ROLLBACK cases passed with
 observed PostgreSQL blocking. No hosted database operations were performed.
+
+## Server daily game scoring
+
+`daily_game_scoring_local.ts` uses real PostgreSQL sessions and checks that
+conflicting requests actually wait on a database lock. It also checks the
+60-second boundary, midnight, lost response reconciliation, transaction
+rollback, score and level thresholds, private table/RPC privileges, and the
+legacy cutoff. All film and user records created by the runner are synthetic.
+
+Apply the repository migrations to a fresh disposable TrashMovies database.
+For a container prepared by the isolated setup above, run from `mobile/`:
+
+```sh
+node supabase/tests/daily_game_scoring_local.ts --docker "$TM_TASTE_CONTAINER"
+```
+
+The runner also accepts `--socket /absolute/path/to/psql SOCKET_DIR PORT` for
+a dedicated socket-only PostgreSQL 17+ cluster. The database must be named
+`trashmovies_daily_game_test` and have the migration chain applied. Its socket
+directory must be `/tmp/trashmovies-dailygame-pg-<id>/socket` with a
+`.trashmovies-dailygame-test-owner` marker in the parent. It must have no TCP
+listener. The runner changes the clock helpers only inside the disposable
+database, then restores them and removes its fixtures. Remove the dedicated
+cluster after validation.
+
+### Hosted rollout after mobile support ships
+
+1. Apply the forward migration in one transaction. It leaves scoring disabled
+   and preserves the existing legacy response. Verify that `game_private`
+   is outside the Data API schemas.
+2. Deploy the mobile client that uses the new game RPCs. Configure a privileged
+   scheduled job to run `select game_private.settle_expired_daily_games(100);`
+   so an abandoned game is scored even when the player never reconnects.
+3. Choose a future Istanbul date that has a published package and run
+   `game_private.schedule_daily_game_legacy_cutoff(date)` as the database release
+   operator. Commit that call in its own transaction.
+4. Verify the committed cutoff before midnight. In a separate transaction on
+   an earlier Istanbul day, run `game_private.schedule_daily_game_scoring(date)`
+   for the same or a later future date. If scheduling misses the planned day,
+   choose a new future date. From the cutoff onward, the old RPC returns NULL
+   and older clients show their existing unavailable state.
+5. Verify with an authenticated mobile session that active responses contain
+   only the current question and that the completed result includes all five
+   review entries. For a safe stop, call
+   `game_private.set_daily_game_starts_paused(true)`. Existing rounds can finish
+   and the legacy cutoff stays in effect.

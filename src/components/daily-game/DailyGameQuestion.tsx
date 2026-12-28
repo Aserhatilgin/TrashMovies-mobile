@@ -1,35 +1,30 @@
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { currentTheme as theme } from '../../constants/Colors';
 import { currentLang as lang } from '../../constants/Translations';
-import { remainingSeconds, type DailyGameAttempt } from '../../features/daily-game/model';
-import type { DailyGameQuestionPackage } from '../../features/daily-game/questionPackage';
+import type { ScoredQuestion } from '../../features/daily-game/scoredGame';
 
-export function DailyGameQuestion({ questionPackage, attempt, now, busy, onAnswer }: {
-  questionPackage: DailyGameQuestionPackage;
-  attempt: DailyGameAttempt; now: number; busy: boolean; onAnswer: (option: number) => void;
+export function DailyGameQuestion({ film, question, questionCount, seconds, busy, onAnswer }: {
+  film: string; question: ScoredQuestion; questionCount: number; seconds: number; busy: boolean;
+  onAnswer: (questionId: string, position: number, option: number) => void;
 }) {
-  const index = attempt.answers.length;
-  const { game, copy } = questionPackage;
-  const question = copy.questions[game.questions[index].id];
-  const seconds = remainingSeconds(attempt, now);
-  const locked = busy || seconds === 0 || now - (attempt.answers.at(-1)?.answeredAt ?? -Infinity) < game.answerLockMs;
+  const locked = busy || seconds === 0;
   return <ScrollView contentContainerStyle={styles.content}>
-    <Text style={[styles.film, { color: theme.mutedText }]}>{copy.film}</Text>
+    <Text style={[styles.film, { color: theme.mutedText }]}>{film}</Text>
     <View style={styles.progress}>
       <Text testID="daily-game-progress" style={[styles.label, { color: theme.text }]}>
-        {lang.dailyGame.progress.replace('{current}', String(index + 1)).replace('{total}', String(game.questions.length))}
+        {lang.dailyGame.progress.replace('{current}', String(question.position)).replace('{total}', String(questionCount))}
       </Text>
       <Text testID="daily-game-timer" style={[styles.label, { color: seconds <= 10 ? theme.primary : theme.text }]}>
         {lang.dailyGame.remaining.replace('{seconds}', String(seconds))}
       </Text>
     </View>
     <View style={[styles.track, { backgroundColor: theme.inputBorder }]}>
-      <View style={[styles.fill, { backgroundColor: theme.primary, width: `${index / game.questions.length * 100}%` }]} />
+      <View style={[styles.fill, { backgroundColor: theme.primary, width: `${(question.position - 1) / questionCount * 100}%` }]} />
     </View>
     <Text accessibilityRole="header" testID="daily-game-question" style={[styles.prompt, { color: theme.text }]}>{question.prompt}</Text>
-    <View key={index} style={styles.options}>
+    <View key={question.questionId} style={styles.options}>
       {question.options.map((option, optionIndex) => <Pressable key={optionIndex} testID={`daily-game-option-${optionIndex}`}
-        accessibilityRole="button" disabled={locked} onPress={() => onAnswer(optionIndex)}
+        accessibilityRole="button" disabled={locked} onPress={() => onAnswer(question.questionId, question.position, optionIndex)}
         style={({ pressed }) => [styles.option, { backgroundColor: theme.inputBg, borderColor: pressed ? theme.primary : theme.inputBorder, opacity: locked ? 0.5 : 1 }]}>
         <Text style={[styles.optionText, { color: theme.text }]}>{option}</Text>
       </Pressable>)}

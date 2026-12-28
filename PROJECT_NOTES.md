@@ -28,7 +28,7 @@ Tüm geliştirme `src/` klasörü içinde yapılacaktır:
 ## 📱 Temel Ekranlar ve Özellikler
 - **Ana Sayfa:** Günün çöp filmi önerisi ve sağ üstte 🔥 Streak (Seri) sayacı.
 - **Kategoriler:** Oyunculuk, senaryo, görsel efekt faciaları gibi alt başlıklar.
-- **Oyun Alanı:** Günün Oyunu, ortak takvimdeki film hakkında beş sorudan oluşur ve 60 saniye sürer. Mobil uygulama oturumlu RPC üzerinden İstanbul tarihine ait paketi okur ve oyunun sonucunu cihazda saklar.
+- **Oyun Alanı:** Günün Oyunu, ortak takvimdeki film hakkında beş sorudan oluşur ve 60 saniye sürer. Yeni mobil sürüm denemeyi oturumlu oyun RPC'leriyle yürütür. Sunucu süreyi, sonucu ve puanı kesinleştirir.
 - **Profil:** Kullanıcı seviyesi, oyun puanları, ayarlar.
 
 ## Günün Oyunu İçerik Yayını
@@ -54,3 +54,30 @@ takvimin son günü 1 Nisan 2027. Önceki 120 takvim kaydı, 12 oyun paketi ve 6
 filmlik kişisel öneri havuzu korundu. Yerel ve uzak 24 migration sürümü eşleşti.
 Oturumlu Expo test hesabı bugünün oyununu okuyabildi. Gelecekteki 90 paketin tamamı
 oyun RPC'sinde boş döndü ve paket tablosuna doğrudan erişim reddedildi.
+
+### Sunucu denemesi ve puan geçişi
+
+Yeni mobil sürüm deneme ve sonuçları sunucudan okur. Sayaç sunucu bitiş zamanını
+kullanır. Sonuç ekranı doğru, yanlış ve boş cevapları, kazanılan puanı ve beş
+sorunun incelemesini gösterir. Oyun ve Profil aynı puan ve seviye özetini paylaşır.
+Puanlı oyun hazır olana kadar yeni sürüm etkinleştirme durumunu gösterir. Önceki
+sürüm, İstanbul kesim tarihine kadar mevcut okuma RPC'sini kullanabilir. Cihazdaki
+eski denemeler puan geçmişine aktarılmaz.
+
+Yayın sırası yeni migration, mobil sürüm ve yetkili süre aşımı göreviyle başlar.
+Ardından eski paket erişiminin kesimi ve puanlı oyunun başlangıcı ayrı
+transaction'larda, gelecekteki İstanbul tarihleriyle planlanır.
+[Veritabanı testleri ve yayın komutları](supabase/tests/README.md#server-daily-game-scoring)
+
+### 28 Aralık 2026 yayın kontrolü
+
+Üretim hedefi `hgresgufhvouhckqlkzy`. Dry-run yalnızca
+`20261222000001_add_server_daily_game_scoring.sql` migration'ını gösterdi.
+Yayın öncesinde 210 takvim kaydı, 102 oyun paketi ve 60 öneri filmi doğrulandı.
+İlk uygun geçiş tarihi 29 Aralık 2026 saat 00.00 İstanbul saati.
+
+Canlı kontrolde yeni istemcinin etkinleştirme mesajını, eski RPC'nin kesime
+kadar bugünün paketini döndürdüğünü ve süre aşımı görevinin başarıyla
+çalıştığını doğrula. Kesimden sonra eski RPC boş dönmeli. İlk puanlı turda
+cevap anahtarı yalnızca kesinleşen sonuçta görünmeli. Oyun ve Profil toplamı
+aynı denemeyi yeniden açınca değişmemeli.

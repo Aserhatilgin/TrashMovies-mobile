@@ -11,8 +11,8 @@ import sharedDailyMoviesReducer from './sharedDailyMoviesSlice';
 import { fetchSharedDailyMovieFeed } from '../services/sharedDailyMovies';
 import weeklyMoviesReducer from './weeklyMoviesSlice';
 import { fetchWeeklyMovieCollection } from '../services/weeklyMovies';
-import dailyGameReducer from './dailyGameSlice';
-import { dailyGame, fetchDailyGamePackage } from '../services/dailyGame';
+import scoredDailyGameReducer from './scoredDailyGameSlice';
+import { scoredGameService } from '../services/dailyGame';
 
 export const store = configureStore({
   reducer: {
@@ -23,11 +23,11 @@ export const store = configureStore({
     dailyMovies: dailyMoviesReducer,
     sharedDailyMovies: sharedDailyMoviesReducer,
     weeklyMovies: weeklyMoviesReducer,
-    dailyGame: dailyGameReducer,
+    scoredDailyGame: scoredDailyGameReducer,
     // İleride buraya movies: movieReducer falan da ekleyeceğiz
   },
   middleware: (getDefaultMiddleware) => getDefaultMiddleware({
-    thunk: { extraArgument: { initializeUserDomain, fetchMovieTaste, saveMovieTaste, fetchDailyMovieFeed, fetchSharedDailyMovieFeed, fetchWeeklyMovieCollection, dailyGame, fetchDailyGamePackage } },
+    thunk: { extraArgument: { initializeUserDomain, fetchMovieTaste, saveMovieTaste, fetchDailyMovieFeed, fetchSharedDailyMovieFeed, fetchWeeklyMovieCollection, scoredGameService } },
   }),
 });
 
