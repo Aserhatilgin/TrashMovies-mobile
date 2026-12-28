@@ -2,12 +2,20 @@ import { Ionicons } from '@expo/vector-icons';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { currentTheme as theme } from '../../constants/Colors';
 import { currentLang as lang } from '../../constants/Translations';
-import type { DailyGameAttempt } from '../../features/daily-game/model';
+import { isGameAttempt, type GameIssue, type ScoredGameSnapshot } from '../../features/daily-game/scoredGame';
 
-export function DailyGameFeedback({ busy, hasError, onRetry }: { busy: boolean; hasError: boolean; onRetry: () => void }) {
-  if (hasError) return <View style={styles.feedback}>
-    <Text accessibilityRole="alert" style={[styles.subtitle, { color: theme.text }]}>{lang.dailyGame.loadError}</Text>
-    <Pressable accessibilityRole="button" onPress={onRetry} disabled={busy} style={styles.retry}>
+const errorMessages: Record<GameIssue, string> = {
+  network: lang.dailyGame.networkError,
+  session: lang.dailyGame.sessionError,
+  load: lang.dailyGame.loadError,
+  save: lang.dailyGame.saveError,
+  backendUnavailable: lang.dailyGame.backendUnavailable,
+};
+
+export function DailyGameFeedback({ busy, error, onRetry }: { busy: boolean; error: GameIssue | null; onRetry: () => void }) {
+  if (error) return <View style={styles.feedback}>
+    <Text accessibilityRole="alert" style={[styles.subtitle, { color: theme.text }]}>{errorMessages[error]}</Text>
+    <Pressable testID="daily-game-retry" accessibilityRole="button" onPress={onRetry} disabled={busy} style={styles.retry}>
       <Text style={{ color: theme.primary }}>{lang.dailyGame.retry}</Text>
     </Pressable>
   </View>;
@@ -16,15 +24,29 @@ export function DailyGameFeedback({ busy, hasError, onRetry }: { busy: boolean; 
 }
 
 interface EntryProps {
-  film: string | null;
-  attempt: DailyGameAttempt | null;
+  snapshot: ScoredGameSnapshot | null;
   busy: boolean;
-  hasError: boolean;
+  error: GameIssue | null;
   onPlay: () => void;
   onRetry: () => void;
 }
-export function DailyGameEntry({ film, attempt, busy, hasError, onPlay, onRetry }: EntryProps) {
-  const action = attempt?.completedAt != null ? lang.dailyGame.results : attempt ? lang.dailyGame.resume : lang.dailyGame.start;
+function statusLabel(snapshot: ScoredGameSnapshot | null) {
+  if (snapshot?.status === 'unavailable') {
+    switch (snapshot.availability) {
+      case 'legacy':
+      case 'activation_pending': return lang.dailyGame.inactive;
+      case 'paused': return lang.dailyGame.paused;
+      case 'package_missing': return lang.dailyGame.notReady;
+    }
+  }
+  if (snapshot?.status === 'day_changed') return lang.dailyGame.dayChanged;
+  if (snapshot?.status === 'not_found') return lang.dailyGame.attemptMissing;
+  return lang.dailyGame.notReady;
+}
+export function DailyGameEntry({ snapshot, busy, error, onPlay, onRetry }: EntryProps) {
+  const film = snapshot && 'film' in snapshot ? snapshot.film : null;
+  const action = snapshot?.status === 'completed' ? lang.dailyGame.results
+    : isGameAttempt(snapshot) ? lang.dailyGame.resume : lang.dailyGame.start;
   return <View style={[styles.card, { backgroundColor: theme.inputBg, borderColor: theme.primary }]}>
     <View style={[styles.icon, { backgroundColor: theme.background }]}>
       <Ionicons name="game-controller-outline" size={52} color={theme.primary} />
@@ -34,9 +56,9 @@ export function DailyGameEntry({ film, attempt, busy, hasError, onPlay, onRetry 
       <Text testID="daily-game-film" style={[styles.filmTitle, { color: theme.text }]}>{film}</Text>
       <Text style={[styles.subtitle, { color: theme.mutedText }]}>{lang.dailyGame.details}</Text>
       <Text style={[styles.subtitle, { color: theme.mutedText }]}>{lang.dailyGame.description}</Text>
-    </> : !busy && !hasError ? <Text style={[styles.subtitle, { color: theme.text }]}>{lang.dailyGame.notReady}</Text> : null}
-    <DailyGameFeedback busy={busy} hasError={hasError} onRetry={onRetry} />
-    {film && !hasError ? <Pressable testID="daily-game-play" accessibilityRole="button" disabled={busy}
+    </> : !busy && !error ? <Text style={[styles.subtitle, { color: theme.text }]}>{statusLabel(snapshot)}</Text> : null}
+    <DailyGameFeedback busy={busy} error={error} onRetry={onRetry} />
+    {film && !error ? <Pressable testID="daily-game-play" accessibilityRole="button" disabled={busy}
       onPress={onPlay} style={({ pressed }) => [styles.button, { backgroundColor: theme.primary, opacity: busy ? 0.5 : pressed ? 0.8 : 1 }]}>
       <Text style={[styles.buttonText, { color: theme.text }]}>{action}</Text>
       <Ionicons name="arrow-forward" size={20} color={theme.text} />

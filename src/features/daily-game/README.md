@@ -1,31 +1,32 @@
 # Günün Oyunu
 
-The Game tab reads the published game through `get_today_daily_game`, which
-requires the requested date to match today's `Europe/Istanbul` date on the
-database. The package references the same `daily_movies` film that Home reads.
-The existing `/daily-games` route hosts entry, questions and results.
+The Game tab uses the owner-scoped scoring RPCs. The existing `/daily-games`
+route hosts entry, questions and results. An active or finished round is pinned
+to its server attempt ID. Game, Results and Profile share the current user's
+score and level summary.
 
 The five templates are director, character/actor, release decade, original
 language and runtime range, with three choices each. Question copy comes from
 the published package. Interface labels use the translation dictionary.
 
-One attempt is saved in AsyncStorage under `@trashmovies/daily-game/v2/<encoded user ID>/<Istanbul date>/<encoded package ID>`.
-The old `v1` mock records are separate from published game attempts.
-The first Start click captures the absolute 60-second deadline before storage
-I/O. Each account also has a local snapshot of its last played package. The
-active round restores from those records, even when the package request is
-pending or unavailable. It keeps its original package and deadline across
-Istanbul midnight. The Game tab offers the new day after that round ends.
+The server owns the Istanbul play day and absolute 60-second deadline. The
+client estimates remaining time from the last server response and a monotonic
+clock. It advances only after the server responds. Retrying a lost answer
+response uses the same attempt-scoped key. Focus, foreground return and cold
+start reconcile with the server. An active round that crosses midnight keeps
+its original deadline and play day.
 
-The repository serializes read/modify/write per key and publishes only saved
-data. Expected-question checks and a 350 ms answer lock prevent duplicate taps
-from consuming the next question. Acceptance rechecks the clock after storage
-reads; no answer is accepted at or beyond the deadline. Completion is immutable,
-including all-blank results. Unreadable data is reported as an error rather than
-silently starting over. Redux clears visible state on session/account changes
-and rejects late responses. A pending request for an earlier day cannot block
-loading the new one. See [the publication instructions](../../../scripts/tmdb/README.md)
-for the server-side TMDB workflow and isolated publication checks.
+Expected-question checks, a single in-flight mutation and a 350 ms UI lock
+protect against duplicate taps. Redux discards responses from an obsolete
+account session. Active payloads carry only the current question and options.
+The completed payload includes points and the entire review immediately.
+The new client displays the server's inactive, paused or missing-package
+state until scoring is available. Older clients can still read
+`get_today_daily_game` until the scheduled cutoff. Their AsyncStorage attempts
+are outside the server scoring history.
+
+[Staged rollout and isolated database tests](../../../supabase/tests/README.md#server-daily-game-scoring)
+· [TMDB package publication](../../../scripts/tmdb/README.md)
 
 ## Prototype validation — 18 November 2026
 

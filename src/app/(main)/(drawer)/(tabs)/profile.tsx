@@ -7,9 +7,12 @@ import { useDispatch, useSelector } from 'react-redux';
 import { ProfileCard } from '../../../../components/ProfileCard';
 import { SavedMovieCard } from '../../../../components/SavedMovieCard';
 import { StreakSummary } from '../../../../components/StreakSummary';
+import { DailyGameFeedback } from '../../../../components/daily-game/DailyGameEntry';
+import { GameProgressDetails } from '../../../../components/daily-game/GameProgressDetails';
 import { currentTheme as theme } from '../../../../constants/Colors';
 import { currentLang as lang } from '../../../../constants/Translations';
 import { useActivitySummary } from '../../../../hooks/useActivitySummary';
+import { useGameProgress } from '../../../../hooks/useGameProgress';
 import { useSavedMovies } from '../../../../hooks/useSavedMovies';
 import { supabase } from '../../../../lib/supabase';
 import type { RootState } from '../../../../store';
@@ -23,6 +26,7 @@ export default function ProfileScreen() {
   const dispatch = useDispatch();
   const user = useSelector((state: RootState) => state.auth.user) as User | null;
   const activity = useActivitySummary();
+  const gameScore = useGameProgress();
   const saved = useSavedMovies();
   const metadata = user?.user_metadata as Record<string, unknown> | undefined;
   const displayName = metadataText(metadata?.display_name)
@@ -58,7 +62,7 @@ export default function ProfileScreen() {
             <Text style={[styles.statLabel, { color: theme.mutedText }]}>{lang.profile.activeDays}</Text>
           </View>
           <View style={styles.stat}>
-            <Text style={[styles.statValue, { color: theme.text }]}>{lang.profile.pendingValue}</Text>
+            <Text testID="profile-game-total" style={[styles.statValue, { color: theme.text }]}>{gameScore.progress?.totalPoints ?? lang.profile.pendingValue}</Text>
             <Text style={[styles.statLabel, { color: theme.mutedText }]}>{lang.profile.gameScore}</Text>
           </View>
         </View>
@@ -68,7 +72,9 @@ export default function ProfileScreen() {
 
       <ProfileCard>
         <Text style={[styles.sectionTitle, { color: theme.text }]}>{lang.profile.gameScore}</Text>
-        <Text style={{ color: theme.mutedText }}>{lang.profile.noScore}</Text>
+        {gameScore.progress ? <GameProgressDetails progress={gameScore.progress} testID="profile-game" /> : null}
+        {!gameScore.progress || gameScore.error
+          ? <DailyGameFeedback busy={gameScore.busy} error={gameScore.error} onRetry={gameScore.reload} /> : null}
       </ProfileCard>
 
       <View style={styles.savedSection}>
