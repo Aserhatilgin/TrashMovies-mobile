@@ -21,8 +21,7 @@ export default function DailyGamesScreen() {
     if (id) router.setParams({ attemptId: id });
   };
   return <SafeAreaView edges={['bottom']} style={[styles.container, { backgroundColor: theme.background }]}>
-    {snapshot?.status === 'completed' ? <DailyGameResults result={snapshot} progress={progress.progress}
-      progressBusy={progress.busy} progressError={progress.error} onRetryProgress={progress.reload} onBack={backToGames} />
+    {snapshot?.status === 'completed' ? <DailyGameResults result={snapshot} summary={progress} onBack={backToGames} />
       : snapshot?.status === 'active' ? <>
         {game.error ? <View style={styles.feedback}>
           <DailyGameFeedback busy={game.busy} error={game.error} onRetry={game.reload} />

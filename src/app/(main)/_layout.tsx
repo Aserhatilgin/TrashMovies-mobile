@@ -17,6 +17,28 @@ export default function MainStackLayout() {
       <Stack.Screen name="(drawer)" />
       <Stack.Screen name="movie-taste" />
       <Stack.Screen
+        name="game-history/index"
+        options={{
+          headerShown: true,
+          title: lang.profile.gameHistory,
+          headerBackButtonDisplayMode: 'minimal',
+          headerTitleAlign: 'center',
+          headerStyle: { backgroundColor: theme.background },
+          headerTintColor: theme.text,
+        }}
+      />
+      <Stack.Screen
+        name="game-history/[attemptId]"
+        options={{
+          headerShown: true,
+          title: lang.gameHistory.resultTitle,
+          headerBackButtonDisplayMode: 'minimal',
+          headerTitleAlign: 'center',
+          headerStyle: { backgroundColor: theme.background },
+          headerTintColor: theme.text,
+        }}
+      />
+      <Stack.Screen
         name="saved-movies"
         options={{
           headerShown: true,

@@ -2,6 +2,7 @@ import {
   answerRequestId, classifyGameRpcFailure, GameRequestError, parseGameProgress, parseScoredGame,
 } from '../features/daily-game/scoredGame';
 import { supabase } from '../lib/supabase';
+import { historyPageSize, parseGameHistory, parseGameResult, type HistoryCursor } from '../features/daily-game/gameHistory';
 
 const REQUEST_TIMEOUT_MS = 10000;
 async function gameRpc(
@@ -24,6 +25,20 @@ async function gameRpc(
     signal.removeEventListener('abort', stop);
   }
 }
+
+export const gameHistoryService = {
+  async page(userId: string, cursor: HistoryCursor | null, signal: AbortSignal) {
+    return parseGameHistory(await gameRpc('get_my_game_history', {
+      p_expected_user_id: userId, p_limit: historyPageSize,
+      ...(cursor && { p_before_at: cursor.awardedAt, p_before_attempt_id: cursor.attemptId }),
+    }, signal, true));
+  },
+  async result(userId: string, attemptId: string, signal: AbortSignal) {
+    return parseGameResult(await gameRpc('get_my_game_result', {
+      p_expected_user_id: userId, p_attempt_id: attemptId,
+    }, signal, true), attemptId);
+  },
+};
 
 export const scoredGameService = {
   async state(userId: string, attemptId: string | null, signal: AbortSignal) {

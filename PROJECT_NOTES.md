@@ -117,3 +117,54 @@ TypeScript, lint, diff kontrolü ve 159 otomatik test başarılı.
 yanıtları kullanıldı. Profil, iki menü rotası, hesap değişimi, gecikmeli
 yükleme, ilk oyun öncesi boş durum, bağlantı hatası ve Tekrar Dene
 doğrulandı. 260 puanda ilerleme %20, 5000 puanda %100 gösterildi.
+
+### 29 Aralık 2026 · Profil yayını ve canlı puanlama
+
+İstanbul saatine göre 29 Aralık 00.00 için planlanan kesim ve puanlı
+başlangıç etkin. Bugünün paketi mevcutken eski `get_today_daily_game`
+çağrısı authenticated rolüne NULL döndürdü. Dakikalık süre aşımı görevi
+kontrol anından önceki 10 dakikada 10 kez başarıyla çalıştı.
+
+PR #6, `3005a8d` profil commit'iyle main dalına birleştirildi. Yerel main
+`77dc0a1` sürümüne fast-forward ile güncellendi. Dry-run yalnızca
+`20261228000001_add_profile_statistics.sql` dosyasını gösterdi. Migration
+`hgresgufhvouhckqlkzy` projesine uygulandı ve yerel/uzak 26 sürüm eşleşti.
+Yayın öncesi ve sonrası kayıt özetleri aynı kaldı. 514 film, 210 ortak
+takvim kaydı, 102 oyun paketi, 60 öneri filmi, 6 hesap ve 6 profil korundu.
+
+Normal Expo Go oturumunda test hesabının ilk puanlı denemesi tamamlandı.
+Beş cevapta 2 doğru, 3 yanlış ve 0 boş için tek bir 40 puanlık kayıt oluştu.
+Sunucu toplamı 40, seviye Çaylak ve sonraki seviyeye kalan puan 160.
+Maestro ile iPhone 17 Pro'da Oyun ve Profil ekranlarında aynı toplam
+doğrulandı. Profilde %20 seviye ilerlemesi, 1 oyun, %40 başarı, 2 günlük
+seri ve 2 izlenen film görüldü. Uygulama yeniden açılınca sonuç korundu.
+Son sorguda tek deneme, beş cevap ve tek puan kaydı vardı.
+
+### 29 Aralık 2026 · Oyun Geçmişim
+
+Profildeki Oyun Geçmişim menüsü, sunucuda kesinleşen denemeleri en yeni
+puan kaydından başlayarak 20'şer kartla gösteriyor. İstanbul oyun günü
+`playDay` alanından geliyor. Gece yarısını aşan oyun başlangıç gününde
+kalıyor. Sayfalama, `awardedAt` dizesini tam hassasiyetle ve `attemptId`
+ile birlikte taşıyor. Başarısız bir sayfa yeniden istenirken önceki
+kartlar korunuyor. Hesap değişikliğinde liste ve detay yeniden kuruluyor.
+
+Yerel 27. migration `20261229000001_add_game_history.sql` iki salt okunur
+RPC ekliyor. `get_my_game_history` yalnızca kullanıcının kesinleşmiş
+denemelerini, film adını, oyun türünü, puanını ve cevap sayılarını getiriyor.
+`get_my_game_result` seçilen Günün Oyunu denemesi için ayrıntılı inceleme
+döndürüyor. Aktif, bilinmeyen ve başka hesaba ait denemeler için aynı
+`not_found` yanıtı veriliyor. Detay mevcut sonuç bileşenini kullanıyor.
+Geçmiş ekranı oyun başlatma, cevap gönderme veya puan yazma çağrısı yapmıyor.
+Eski cihaz kayıtları geçmişe dahil edilmiyor.
+
+Yeni oyunlar için liste `gameKey` alanını kullanıyor. Her yeni oyun türü
+için kendi sonuç sunumu ve sunucuda ilgili inceleme desteği eklenmeli.
+Mobil yayın öncesinde 27. migration uzak projeye uygulanmalı.
+
+İzole PostgreSQL 17.7'de 27 migration ve 14 test geçti. TypeScript, lint,
+diff kontrolü ve 164 otomatik test başarılı.
+İzole iPhone 17 Pro simülatöründe Maestro ve yerel test yanıtlarıyla
+profil geçişi, 20 + 1 kayıtlık sayfalama, liste ve detayda bağlantı
+hatası sonrası tekrar deneme, beş cevap açıklaması, listeye dönüş,
+bulunamayan sonuç ve hesap değişiminde boş geçmiş doğrulandı.
