@@ -68,6 +68,7 @@ const answer = (id: string, question: string, option: number, request = randomUU
 
 interface GameResponse {
   status: string;
+  film?: string;
   availability?: string;
   attemptId: string;
   playDay: string;
@@ -372,6 +373,51 @@ test('server daily game scoring on a disposable PostgreSQL database', async t =>
         assert.deepEqual([level.level, level.title, level.nextLevelThreshold, level.pointsToNextLevel],
           [index + 1, labels[index], levels[index + 1] ?? null, (levels[index + 1] ?? threshold) - threshold]);
         if (index > 0) assert.equal(sql(`select game_private.level_for_points(${threshold - 1}) ->> 'level';`), String(index));
+      }
+    });
+
+    await t.test('history pages and reviews expose only the caller’s completed games without awarding points', () => {
+      const now = tomorrow + 'T12:30:00+03:00';
+      const history = (user: string, args = '') => request<{
+        items: (Progress['history'][number] & {
+          film: string; gameKey: string; correct: number; incorrect: number; unanswered: number;
+        })[];
+        hasMore: boolean;
+      }>(user, now, `public.get_my_game_history(${quote(user)}${args})`);
+      const result = (user: string, id: string) =>
+        request(user, now, `public.get_my_game_result(${quote(user)}, ${quote(id)})`);
+      assert.deepEqual(history(stranger), { items: [], hasMore: false });
+      const first = history(alice, ', p_limit => 1');
+      assert.equal(first.hasMore, true);
+      assert.equal(first.items.length, 1);
+      const cursor = first.items[0];
+      assert.deepEqual([cursor.playDay, cursor.gameKey, cursor.points], [tomorrow, 'daily_game', 100]);
+      const second = history(alice, `, ${quote(cursor.awardedAt)}, ${quote(cursor.attemptId)}, 1`);
+      assert.equal(second.hasMore, false);
+      assert.deepEqual(second.items.map(item => item.attemptId), [aliceResult.attemptId]);
+      assert.equal(second.items[0].film, aliceResult.film);
+      assert.doesNotMatch(JSON.stringify(first), /"(?:correctOption|explanation|review|selectedOption|options|prompt)"/);
+      const partial = history(bob).items[0];
+      assert.deepEqual([partial.correct, partial.incorrect, partial.unanswered, partial.points], [1, 1, 3, 20]);
+      assert.equal(history(waiter).items[0].points, 0);
+      const travel = history(traveler);
+      assert.deepEqual(travel.items.map(item => item.playDay), [day]);
+      const active = request(traveler, now, state());
+      assert.equal(result(traveler, active.attemptId).status, 'not_found');
+      assert.equal(result(bob, aliceResult.attemptId).status, 'not_found');
+      assert.equal(result(alice, randomUUID()).status, 'not_found');
+      assert.deepEqual(result(alice, aliceResult.attemptId).review, aliceResult.review);
+      assert.equal(result(alice, aliceResult.attemptId).points, 100);
+      assert.equal(counts(aliceResult.attemptId), '5|1|100');
+      assert.throws(() => history(alice, ', p_limit => 51'), /Invalid game history pagination/);
+      assert.throws(() => history(alice, `, ${quote(cursor.awardedAt)}`), /Invalid game history pagination/);
+      for (const expression of [`public.get_my_game_history(${quote(alice)})`,
+        `public.get_my_game_result(${quote(alice)}, ${quote(aliceResult.attemptId)})`]) {
+        assert.throws(() => request(bob, now, expression), /identity mismatch/);
+        assert.equal(sql(`begin read only; ${auth(alice, now)} select ${expression} is not null; commit;`), 't');
+        for (const role of ['anon', 'service_role']) {
+          assert.throws(() => sql(`begin; set local role ${role}; select ${expression}; rollback;`), /permission denied/);
+        }
       }
     });
 

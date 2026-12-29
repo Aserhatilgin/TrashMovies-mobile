@@ -18,7 +18,7 @@ import { clearAuth } from '../../../../store/authSlice';
 const menu = [
   { label: lang.profile.movieTaste, icon: 'heart-outline', route: '/(main)/movie-taste' },
   { label: lang.profile.savedMovies, icon: 'bookmark-outline', route: '/(main)/saved-movies' },
-  { label: lang.profile.gameHistory, icon: 'time-outline' },
+  { label: lang.profile.gameHistory, icon: 'time-outline', route: '/(main)/game-history' },
   { label: lang.profile.settings, icon: 'settings-outline' },
 ] as const;
 

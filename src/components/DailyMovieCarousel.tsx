@@ -8,6 +8,7 @@ import { MovieInteractionControls } from './MovieInteractionControls';
 import { currentTheme as theme } from '../constants/Colors';
 import { currentLang as lang } from '../constants/Translations';
 import { useMovieInteractions } from '../hooks/useMovieInteractions';
+import { formatScheduledDate } from '../utils/istanbulDate';
 import type { DailyMovie } from '../types/movie';
 
 interface DailyMovieCarouselProps {
@@ -18,13 +19,6 @@ interface DailyMovieCarouselProps {
 }
 
 const CARD_GAP = 12;
-
-function formatScheduledDate(date: string): string {
-  const [year, month, day] = date.split('-').map(Number);
-  return new Intl.DateTimeFormat('tr-TR', {
-    day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
-  }).format(new Date(Date.UTC(year, month - 1, day)));
-}
 
 export function DailyMovieCarousel({ dailyMovies, today, showControls = true, showSource = false }: DailyMovieCarouselProps) {
   const movieIds = useMemo(() => dailyMovies.map((item) => item.movie.id), [dailyMovies]);

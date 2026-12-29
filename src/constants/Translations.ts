@@ -239,6 +239,20 @@ export const tr = {
     trueFalse: 'Doğru / Yanlış',
     findActor: 'Oyuncuyu Bul'
   },
+  gameHistory: {
+    empty: 'Henüz tamamlanmış bir oyunun yok.',
+    loading: 'Oyun geçmişi yükleniyor',
+    loadError: 'Oyun geçmişi yüklenemedi.',
+    moreError: 'Diğer oyunlar yüklenemedi.',
+    resultError: 'Oyun sonucu yüklenemedi.',
+    unavailable: 'Bu oyun sonucu görüntülenemiyor.',
+    resultTitle: 'Oyun sonucu',
+    back: 'Oyun geçmişine dön',
+    more: 'Daha fazla göster',
+    retry: 'Tekrar Dene',
+    points: '{points} puan',
+    otherGame: 'Oyun',
+  },
   dailyGame: {
     description: 'Bu filmi ne kadar iyi tanıyorsun?',
     details: '5 soru · 60 saniye',
