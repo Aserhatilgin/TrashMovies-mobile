@@ -65,6 +65,7 @@ const userDomainSlice = createSlice({
       .addCase(initializeUserDomainForSession.fulfilled, (state, action) => {
         if (state.userId !== action.meta.arg.userId || state.activeRequestId !== action.meta.requestId) return;
         state.status = 'ready';
+        state.profile = action.payload.profile;
         state.requiredCompleted = action.payload.onboarding.requiredCompleted;
         state.activeRequestId = null;
       })

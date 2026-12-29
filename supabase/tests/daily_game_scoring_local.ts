@@ -375,6 +375,33 @@ test('server daily game scoring on a disposable PostgreSQL database', async t =>
       }
     });
 
+    await t.test('profile counts finalized games, blank questions and watched movies for the caller only', () => {
+      const now = tomorrow + 'T13:00:00+03:00';
+      const stats = (user: string) => request(user, now, `public.get_my_profile_stats(${quote(user)})`);
+      const empty = { gamesPlayed: 0, correctAnswers: 0, totalQuestions: 0, watchedMovies: 0 };
+      assert.deepEqual(stats(stranger), empty);
+      sql(`insert into public.user_movie_interactions (user_id, movie_id, saved_at, watched_at) values
+        (${quote(alice)}, ${quote(movies[0])}, now(), now()),
+        (${quote(alice)}, ${quote(movies[1])}, now(), null),
+        (${quote(bob)}, ${quote(movies[0])}, null, now()),
+        (${quote(bob)}, ${quote(movies[1])}, null, now());`);
+      assert.deepEqual(stats(alice), { gamesPlayed: 2, correctAnswers: 10, totalQuestions: 10, watchedMovies: 1 });
+      assert.deepEqual(stats(bob), { gamesPlayed: 1, correctAnswers: 1, totalQuestions: 5, watchedMovies: 2 });
+      const active = request(stranger, now, start(stranger, tomorrow));
+      assert.deepEqual(stats(stranger), empty);
+      request(stranger, tomorrow + 'T13:01:01+03:00', sync(active.attemptId));
+      assert.deepEqual(stats(stranger), { ...empty, gamesPlayed: 1, totalQuestions: 5 });
+      assert.throws(() => request(bob, now, `public.get_my_profile_stats(${quote(alice)})`), /identity mismatch/);
+      assert.throws(() => sql('begin; set local role authenticated; select public.get_my_profile_stats(null); rollback;'),
+        /Authentication required/);
+      for (const role of ['anon', 'service_role']) {
+        assert.throws(() => sql(`begin; set local role ${role}; select public.get_my_profile_stats(null); rollback;`),
+          /permission denied/);
+      }
+      assert.equal(sql(`begin read only; ${auth(bob, now)}
+        select public.get_my_profile_stats(${quote(bob)}) ->> 'totalQuestions'; commit;`), '5');
+    });
+
     await t.test('paused starts leave existing rounds and the legacy cutoff intact; worker settles abandoned rounds', () => {
       const nextTime = tomorrow + 'T15:00:00+03:00';
       const dueTime = tomorrow + 'T15:01:01+03:00';

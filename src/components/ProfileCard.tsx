@@ -17,5 +17,5 @@ export function ProfileCard({ children, style }: ProfileCardProps) {
 }
 
 const styles = StyleSheet.create({
-  card: { alignSelf: 'stretch', width: '100%', borderWidth: 1, borderRadius: 16, padding: 16 },
+  card: { alignSelf: 'stretch', borderWidth: 1, borderRadius: 16, padding: 16 },
 });

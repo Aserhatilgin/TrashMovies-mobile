@@ -1,4 +1,5 @@
 import type { RootState } from './index';
+import type { UserDomainProfile } from '../services/userDomain';
 
 export type UserDomainBootstrapStatus = 'idle' | 'loading' | 'ready' | 'error';
 export type AppRoute = 'loading' | 'auth' | 'main' | 'onboarding' | 'error';
@@ -7,11 +8,12 @@ export interface UserDomainRouteState {
   userId: string | null;
   status: UserDomainBootstrapStatus;
   requiredCompleted: boolean | null;
+  profile: UserDomainProfile | null;
   activeRequestId: string | null;
 }
 
 export function emptyUserDomainState(userId: string | null = null): UserDomainRouteState {
-  return { userId, status: 'idle', requiredCompleted: null, activeRequestId: null };
+  return { userId, status: 'idle', requiredCompleted: null, profile: null, activeRequestId: null };
 }
 
 export function userDomainStateForAuthChange(

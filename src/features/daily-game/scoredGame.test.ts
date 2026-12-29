@@ -33,7 +33,7 @@ const completed = parseScoredGame({
 });
 
 const score = (totalPoints: number): GameProgress => ({
-  totalPoints, level: 1, title: 'Çaylak', nextLevelThreshold: 200, pointsToNextLevel: 200 - totalPoints,
+  totalPoints, level: 1, title: 'Çaylak', levelThreshold: 0, nextLevelThreshold: 200, pointsToNextLevel: 200 - totalPoints,
 });
 
 function user(id: string): User { return { id, aud: 'authenticated', created_at: '', app_metadata: {}, user_metadata: {} }; }

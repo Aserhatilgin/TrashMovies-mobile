@@ -134,7 +134,7 @@ test('preview is always local; completion routing waits for domain refresh', () 
   assert.equal(persistenceEnabled(false, null), false);
   assert.equal(persistenceEnabled(false, 1), true);
   const auth = { isInitialized: true, userId: 'user-a' };
-  const domain = { userId: 'user-a', status: 'ready' as const, requiredCompleted: false, activeRequestId: null };
+  const domain = { userId: 'user-a', status: 'ready' as const, requiredCompleted: false, profile: null, activeRequestId: null };
   assert.equal(resolveAppRoute(auth, domain), 'onboarding');
   assert.equal(resolveAppRoute(auth, { ...domain, status: 'idle', requiredCompleted: null }), 'loading');
   assert.equal(resolveAppRoute(auth, { ...domain, requiredCompleted: true }), 'main');
