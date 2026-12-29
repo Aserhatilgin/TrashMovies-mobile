@@ -69,15 +69,51 @@ Ardından eski paket erişiminin kesimi ve puanlı oyunun başlangıcı ayrı
 transaction'larda, gelecekteki İstanbul tarihleriyle planlanır.
 [Veritabanı testleri ve yayın komutları](supabase/tests/README.md#server-daily-game-scoring)
 
-### 28 Aralık 2026 yayın kontrolü
+### 28 Aralık 2026 üretim yayını
 
-Üretim hedefi `hgresgufhvouhckqlkzy`. Dry-run yalnızca
-`20261222000001_add_server_daily_game_scoring.sql` migration'ını gösterdi.
-Yayın öncesinde 210 takvim kaydı, 102 oyun paketi ve 60 öneri filmi doğrulandı.
-İlk uygun geçiş tarihi 29 Aralık 2026 saat 00.00 İstanbul saati.
+PR #5, `cdcabd4` ile main dalına birleştirildi. `hgresgufhvouhckqlkzy`
+projesine dry-run sonucundaki tek migration
+`20261222000001_add_server_daily_game_scoring.sql` uygulandı. Yerel ve uzak
+25 sürüm eşleşti. 210 takvim kaydı, 102 oyun paketi ve 60 öneri filminin
+yayın öncesi ve sonrası özetleri aynı kaldı.
 
-Canlı kontrolde yeni istemcinin etkinleştirme mesajını, eski RPC'nin kesime
-kadar bugünün paketini döndürdüğünü ve süre aşımı görevinin başarıyla
-çalıştığını doğrula. Kesimden sonra eski RPC boş dönmeli. İlk puanlı turda
+Normal Expo Go oturumunda Oyun ve Profil, Çaylak seviyesini ve sonraki
+seviyeye kalan 200 puanı gösterdi. Puanlama kapalıyken eski RPC bugünün
+paketini döndürdü ve ertesi günün paketini gizledi. `pg_cron` 1.6.4 ile
+`trashmovies-settle-expired-daily-games` görevi postgres rolünde dakikada
+bir çalışıyor. İlk başarılı çalıştırma İstanbul saatiyle 16.26'da kaydedildi.
+
+Eski paket erişiminin kesimi ve puanlı başlangıç ayrı transaction'larda
+29 Aralık 2026 saat 00.00 İstanbul saatine planlandı (28 Aralık 21.00 UTC).
+İki tarih de doğrulandı. Planlama sırasında deneme ve puan kaydı sayısı sıfırdı.
+
+Geçiş sonrası canlı kontrolde eski RPC boş dönmeli. İlk puanlı turda
 cevap anahtarı yalnızca kesinleşen sonuçta görünmeli. Oyun ve Profil toplamı
 aynı denemeyi yeniden açınca değişmemeli.
+
+## 29 Aralık 2026 · Profil ekranı
+
+Profil adı ve avatarı, onboarding'in `profiles` tablosuna kaydettiği
+seçimlerden geliyor. `initialize_user_domain` yanıtındaki profil Redux'ta
+oturumla birlikte tutuluyor. Hesap değişiminde kimlik ve istatistikler
+temizleniyor. Geciken yanıtlar yeni hesabın verilerini değiştiremiyor.
+
+Seviye kartı Oyun ekranıyla aynı `get_my_game_progress` özetini kullanıyor.
+İlerleme, mevcut seviye eşiği ile bir sonraki eşik arasında hesaplanıyor.
+Son seviyede çubuk dolu gösteriliyor. Günlük seri mevcut aktivite özetinden
+geliyor. Film Zevkim ile Kaydedilen Filmler mevcut ekranları açıyor.
+Oyun Geçmişim ve Ayarlar, Yakında etiketiyle devre dışı gösteriliyor.
+
+Yerel 26. migration `20261228000001_add_profile_statistics.sql`, yalnızca
+oturum sahibinin kesinleşmiş denemelerini ve izlenmiş filmlerini sayan
+`get_my_profile_stats` okuma RPC'sini ekliyor. Başarı oranının paydasına
+boş sorular da giriyor. Oyun yoksa oran çizgiyle, tüm cevaplar yanlış
+veya boşsa %0 olarak gösteriliyor. Uzak projede bu üç istatistiğin
+çalışması için mobil yayından önce yeni migration uygulanmalı.
+
+İzole PostgreSQL 17.7'de 26 migration ve 13 veritabanı testi geçti.
+TypeScript, lint, diff kontrolü ve 159 otomatik test başarılı.
+İzole iPhone 17 Pro simülatöründe Expo Go ve Maestro ile yerel test
+yanıtları kullanıldı. Profil, iki menü rotası, hesap değişimi, gecikmeli
+yükleme, ilk oyun öncesi boş durum, bağlantı hatası ve Tekrar Dene
+doğrulandı. 260 puanda ilerleme %20, 5000 puanda %100 gösterildi.

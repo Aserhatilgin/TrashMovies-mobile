@@ -14,6 +14,7 @@ export interface GameProgress {
   totalPoints: number;
   level: number;
   title: string;
+  levelThreshold: number;
   nextLevelThreshold: number | null;
   pointsToNextLevel: number;
 }
@@ -156,10 +157,14 @@ export function parseScoredGame(value: unknown): ScoredGameSnapshot {
 export function parseGameProgress(value: unknown): GameProgress {
   const item = record(value);
   const level = count(item.level, 7);
-  if (level === 0) return invalid();
+  const totalPoints = count(item.totalPoints);
+  const levelThreshold = count(item.levelThreshold);
+  const nextLevelThreshold = item.nextLevelThreshold === null ? null : count(item.nextLevelThreshold);
+  if (level === 0 || totalPoints < levelThreshold || (nextLevelThreshold !== null && totalPoints >= nextLevelThreshold)) {
+    return invalid();
+  }
   return {
-    level, title: text(item.title), totalPoints: count(item.totalPoints),
-    nextLevelThreshold: item.nextLevelThreshold === null ? null : count(item.nextLevelThreshold),
+    level, title: text(item.title), totalPoints, levelThreshold, nextLevelThreshold,
     pointsToNextLevel: count(item.pointsToNextLevel),
   };
 }

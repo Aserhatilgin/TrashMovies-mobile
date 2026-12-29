@@ -116,6 +116,7 @@ test('final CTA refreshes stale Redux before one onboarding-to-Main route transi
   await operations.initialize(); // Same canonical refresh used by the final CTA.
   assert.equal(h.store.getState().userDomain.status, 'ready');
   assert.equal(h.store.getState().userDomain.requiredCompleted, true);
+  assert.deepEqual(h.store.getState().userDomain.profile, domain('A', true).profile);
   assert.deepEqual(routes, ['onboarding', 'main']);
   assert.equal(onboardingExits, 1);
   assert.equal(onboardingReentries, 0);
@@ -174,10 +175,12 @@ test('user A refresh cannot overwrite user B routing state', async () => {
   const old = h.request(true).unwrap();
   const rejected = assert.rejects(old);
   h.store.dispatch(setAuth(user('B')));
+  assert.equal(h.store.getState().userDomain.profile, null);
   h.service(async () => domain('B', false));
   await h.request().unwrap();
   waiting.resolve(domain('A', true)); await rejected;
   assert.equal(h.store.getState().userDomain.userId, 'B');
+  assert.deepEqual(h.store.getState().userDomain.profile, domain('B').profile);
   assert.equal(h.store.getState().userDomain.requiredCompleted, false);
   assert.equal(h.route(), 'onboarding');
 });
